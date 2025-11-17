@@ -1,6 +1,8 @@
 import { Command } from "commander";
 import express from "express";
 import multer from "multer";
+import swaggerUi from "swagger-ui-express";
+import swaggerJsdoc from "swagger-jsdoc";
 import fs from "fs";
 import path from "path";
 
@@ -26,6 +28,22 @@ const app = express();
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
+const swaggerOptions = {
+  definition: {
+    openapi: "3.0.0",
+    info: {
+      title: "Inventory API",
+      version: "1.0.0",
+      description: "API documentation for Inventory service",
+    },
+  },
+  apis: ["./main.js"],
+};
+
+const swaggerSpec = swaggerJsdoc(swaggerOptions);
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+
 // збереження фото
 const uploadDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -41,6 +59,30 @@ const upload = multer({ storage });
 // масив для збереження інвентаризованих речей
 let inventoryList = [];
 let nextId = 1;
+
+/**
+ * @openapi
+ * /register:
+ *   post:
+ *     summary: Create a new inventory item
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               inventory_name:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *               photo:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       201:
+ *         description: Item created
+ */
 
 // POST /register
 app.post("/register", upload.single("photo"), (req, res) => {
@@ -61,6 +103,33 @@ app.post("/register", upload.single("photo"), (req, res) => {
   res.status(201).json(newItem);
 });
 
+
+/**
+ * @openapi
+ * /inventory:
+ *   get:
+ *     summary: Отримати всі інвентарні записи
+ *     responses:
+ *       200:
+ *         description: Список інвентаря
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   id:
+ *                     type: integer
+ *                   name:
+ *                     type: string
+ *                   description:
+ *                     type: string
+ *                   photo_url:
+ *                     type: string
+ *                     nullable: true
+ */
+
 // GET /inventory
 app.get("/inventory", (req, res) => {
   const result = inventoryList.map(item => ({
@@ -71,6 +140,40 @@ app.get("/inventory", (req, res) => {
   }));
   res.status(200).json(result);
 });
+
+
+/**
+ * @openapi
+ * /inventory/{id}:
+ *   get:
+ *     summary: Отримати один інвентарний запис за ID
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID елемента інвентаря
+ *     responses:
+ *       200:
+ *         description: Знайдений елемент
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 id:
+ *                   type: integer
+ *                 name:
+ *                   type: string
+ *                 description:
+ *                   type: string
+ *                 photo_url:
+ *                   type: string
+ *                   nullable: true
+ *       404:
+ *         description: Елемент не знайдено
+ */
 
 // GET /inventory/:id
 app.get("/inventory/:id", (req, res) => {
@@ -89,6 +192,37 @@ app.get("/inventory/:id", (req, res) => {
   res.status(200).json(result);
 });
 
+
+/**
+ * @openapi
+ * /inventory/{id}:
+ *   put:
+ *     summary: Оновити інвентарний запис
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID елемента інвентаря
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               inventory_name:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Елемент оновлено
+ *       404:
+ *         description: Елемент не знайдено
+ */
+
 // PUT /inventory/:id
 app.put("/inventory/:id", (req, res) => {
   const id = Number(req.params.id);
@@ -103,6 +237,31 @@ app.put("/inventory/:id", (req, res) => {
   res.status(200).json(item);
 });
 
+
+/**
+ * @openapi
+ * /inventory/{id}/photo:
+ *   get:
+ *     summary: Отримати фото інвентарного елемента
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID елемента інвентаря
+ *     responses:
+ *       200:
+ *         description: Фото успішно повернуто
+ *         content:
+ *           image/jpeg:
+ *             schema:
+ *               type: string
+ *               format: binary
+ *       404:
+ *         description: Фото або елемент не знайдено
+ */
+
 // GET /inventory/:id/photo
 app.get("/inventory/:id/photo", (req, res) => {
   const id = Number(req.params.id);
@@ -116,6 +275,38 @@ app.get("/inventory/:id/photo", (req, res) => {
   res.setHeader("Content-Type", "image/jpeg");
   res.sendFile(photoPath);
 });
+
+
+/**
+ * @openapi
+ * /inventory/{id}/photo:
+ *   put:
+ *     summary: Оновити фото інвентарного елемента
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID елемента інвентаря
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               photo:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: Фото оновлено успішно
+ *       400:
+ *         description: Немає файлу photo
+ *       404:
+ *         description: Елемент не знайдено
+ */
 
 // PUT /inventory/:id/photo
 app.put("/inventory/:id/photo", upload.single("photo"), (req, res) => {
@@ -136,6 +327,27 @@ app.put("/inventory/:id/photo", upload.single("photo"), (req, res) => {
   res.status(200).json(item);
 });
 
+
+/**
+ * @openapi
+ * /inventory/{id}:
+ *   delete:
+ *     summary: Видалити елемент інвентаря
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID елемента, який потрібно видалити
+ *     responses:
+ *       200:
+ *         description: Елемент успішно видалено
+ *       404:
+ *         description: Елемент не знайдено
+ */
+
+
 // DELETE /inventory/:id
 app.delete("/inventory/:id", (req, res) => {
   const id = Number(req.params.id);
@@ -153,6 +365,23 @@ app.delete("/inventory/:id", (req, res) => {
   res.status(200).send("Deleted successfully");
 });
 
+
+/**
+ * @openapi
+ * /RegisterForm.html:
+ *   get:
+ *     summary: Отримати HTML форму для створення нового інвентаря
+ *     responses:
+ *       200:
+ *         description: HTML сторінка форми
+ *         content:
+ *           text/html:
+ *             schema:
+ *               type: string
+ *       404:
+ *         description: Файл не знайдено
+ */
+
 // GET /RegisterForm.html
 app.get("/RegisterForm.html", (req, res) => {
   const filePath = path.join(process.cwd(), "RegisterForm.html");
@@ -160,12 +389,55 @@ app.get("/RegisterForm.html", (req, res) => {
   res.sendFile(filePath);
 });
 
+
+/**
+ * @openapi
+ * /SearchForm.html:
+ *   get:
+ *     summary: Отримати HTML форму для пошуку інвентаря
+ *     responses:
+ *       200:
+ *         description: HTML сторінка форми пошуку
+ *         content:
+ *           text/html:
+ *             schema:
+ *               type: string
+ *       404:
+ *         description: Файл не знайдено
+ */
+
 // GET /SearchForm.html
 app.get("/SearchForm.html", (req, res) => {
   const filePath = path.join(process.cwd(), "SearchForm.html");
   if (!fs.existsSync(filePath)) return res.status(404).send("File Not Found");
   res.sendFile(filePath);
 });
+
+
+/**
+ * @openapi
+ * /search:
+ *   post:
+ *     summary: Пошук елемента інвентаря за ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/x-www-form-urlencoded:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               id:
+ *                 type: integer
+ *                 description: ID елемента
+ *               has_photo:
+ *                 type: string
+ *                 description: 'on - якщо потрібно додати посилання на фото'
+ *     responses:
+ *       200:
+ *         description: Повертає знайдений елемент
+ *       404:
+ *         description: Елемент не знайдено
+ */
 
 // POST /search
 app.post("/search", (req, res) => {
